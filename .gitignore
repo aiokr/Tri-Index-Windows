@@ -1,0 +1,18 @@
+# Build and isolated test outputs
+bin/
+obj/
+test-data/
+*.exe
+*.pdb
+*.tmp
+*.log
+
+# Local credentials, encrypted queues and cursors (never source)
+.env
+.env.*
+config.txt
+tags.txt
+*.bak
+bridges/
+*.dat
+*probe*.json

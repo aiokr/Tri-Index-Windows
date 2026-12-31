@@ -64,11 +64,14 @@ static class TriPressTests {
    "],\"nextCursor\":null}";
    var now=new DateTime(2026,12,30,12,0,0);
    var cards=TasksApi.FormatTasks(payload,now);
-   Check(cards.Count==3&&cards[0].Title=="写周报"&&cards[0].PriorityLabel=="高优先级"&&cards[0].DueText=="今天"&&cards[0].TagsText=="#工作 #Proj/X"&&!cards[0].Overdue,"task card has title, priority, due and tags for three-line layout");
-   Check(cards[1].InProgress&&cards[1].Body.StartsWith("▶ ")&&cards[1].Overdue&&cards[1].DueText=="逾期 09:00"&&cards[1].PriorityLabel=="无优先级","task card marks in-progress and overdue time");
-   Check(cards[2].PriorityLabel=="低优先级"&&cards[2].Overdue&&cards[2].DueText=="逾期 12/29","task card marks overdue all-day task");
+   Check(cards.Count==3&&cards[0].Uid=="d"&&cards[1].Uid=="a"&&cards[2].Uid=="c","tasks sorted by due time with overdue and earlier deadline first");
+   Check(TasksApi.FormatTasks("{\"tasks\":[{\"uid\":\"later\",\"title\":\"later\",\"status\":\"OPEN\",\"time_mode\":\"FLOATING\",\"due_local\":\"2026-12-30T15:00\"},{\"uid\":\"none\",\"title\":\"none\",\"status\":\"OPEN\",\"time_mode\":\"NONE\"},{\"uid\":\"early\",\"title\":\"early\",\"status\":\"OPEN\",\"time_mode\":\"ALL_DAY\",\"due_date\":\"2026-12-29\"}]}",now).Select(c=>c.Uid).SequenceEqual(new[]{"early","later","none"}),"undated tasks sort after dated tasks");
+   var cardA=cards.Single(c=>c.Uid=="a");var cardC=cards.Single(c=>c.Uid=="c");var cardD=cards.Single(c=>c.Uid=="d");
+   Check(cardA.Title=="写周报"&&cardA.PriorityLabel=="高优先级"&&cardA.DueText=="今天"&&cardA.TagsText=="#工作 #Proj/X"&&!cardA.Overdue,"task card has title, priority, due and tags for three-line layout");
+   Check(cardC.InProgress&&cardC.Body.StartsWith("▶ ")&&cardC.Overdue&&cardC.DueText=="逾期 09:00"&&cardC.PriorityLabel=="无优先级","task card marks in-progress and overdue time");
+   Check(cardD.PriorityLabel=="低优先级"&&cardD.Overdue&&cardD.DueText=="逾期 12/29","task card marks overdue all-day task");
    Check(TasksApi.ViewKeys.Length==5&&TasksApi.ViewLabels.SequenceEqual(new[]{"最近7天","今天","明天","收集箱","全部任务"}),"five task tabs keep requested order and labels");
-   Check(cards[0].Uid=="a"&&TasksApi.TaskUrl("https://example.test/openapi/memos","uid-1")=="https://example.test/tasks/uid-1"&&TasksApi.TasksUrl("https://example.test/openapi/memos")=="https://example.test/tasks","task keeps uid and builds web detail and list links");
+   Check(cardA.Uid=="a"&&TasksApi.TaskUrl("https://example.test/openapi/memos","uid-1")=="https://example.test/tasks/uid-1"&&TasksApi.TasksUrl("https://example.test/openapi/memos")=="https://example.test/tasks","task keeps uid and builds web detail and list links");
    Check(new Config().Endpoint=="","no hardcoded default endpoint; endpoint comes from settings");
    var due=TasksApi.CollectDue(payload,now,k=>false);
    Check(due.Count==3&&due.Exists(c=>c.Uid=="a")&&due.Exists(c=>c.Uid=="c")&&due.Exists(c=>c.Uid=="d"),"due tasks collected at planned date/time and skip done/deleted");
@@ -97,7 +100,9 @@ static class TriPressTests {
      var todayList=lists["today"];
      for(int i=0;i<50&&(todayList.Items.Count==0||todayList.Items[0].ToString()=="正在加载任务…");i++){Application.DoEvents();Thread.Sleep(20);}
      var rendered=todayList.Items.Count==3?todayList.Items[0] as TaskCard:null;
-     Check(rendered!=null&&rendered.Title=="写周报"&&rendered.Content==""&&rendered.PriorityLabel=="高优先级"&&rendered.TagsText=="#工作 #Proj/X","task panel renders fetched current tasks as cards");
+     var renderedA=todayList.Items.Count==3?todayList.Items.Cast<TaskCard>().SingleOrDefault(c=>c.Uid=="a"):null;
+     Check(rendered!=null&&rendered.Uid=="d","task panel shows earliest overdue task first");
+     Check(renderedA!=null&&renderedA.Title=="写周报"&&renderedA.Content==""&&renderedA.PriorityLabel=="高优先级"&&renderedA.TagsText=="#工作 #Proj/X","task panel renders fetched current tasks as cards");
      Check(todayList.DrawMode==DrawMode.OwnerDrawVariable,"task cards use owner-drawn three-line layout");
      Check(handler.Requests==1&&handler.RequestUrl.StartsWith("https://example.test/openapi/tasks?view=today"),"task panel calls openapi tasks endpoint");
      int before=handler.Requests;

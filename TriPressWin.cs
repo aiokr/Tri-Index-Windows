@@ -935,7 +935,27 @@ namespace TriPressWin
                 if (task == null || !IsCurrent(task)) continue;
                 cards.Add(ToCard(task, now, today));
             }
+            SortByDue(cards);
             return cards;
+        }
+
+        internal static void SortByDue(List<TaskCard> cards)
+        {
+            if (cards == null || cards.Count < 2) return;
+            cards.Sort(delegate(TaskCard a, TaskCard b)
+            {
+                bool aDue = a != null && a.DueAt.HasValue;
+                bool bDue = b != null && b.DueAt.HasValue;
+                if (aDue && bDue)
+                {
+                    int byTime = a.DueAt.Value.CompareTo(b.DueAt.Value);
+                    if (byTime != 0) return byTime;
+                    return string.Compare(a.Title ?? "", b.Title ?? "", StringComparison.OrdinalIgnoreCase);
+                }
+                if (aDue) return -1;
+                if (bDue) return 1;
+                return string.Compare((a == null ? "" : a.Title) ?? "", (b == null ? "" : b.Title) ?? "", StringComparison.OrdinalIgnoreCase);
+            });
         }
 
         static string Flatten(string value)
@@ -1272,6 +1292,7 @@ namespace TriPressWin
                             entry.Cards.Add(card);
                         }
                     }
+                    TasksApi.SortByDue(entry.Cards);
                     _views[pair.Key] = entry;
                 }
             }
@@ -1335,6 +1356,7 @@ namespace TriPressWin
         readonly Func<Task<string>> _refreshTags;
         readonly TabControl _tasksTabs;
         readonly Button _refreshButton;
+        readonly System.Windows.Forms.Timer _refreshFeedbackTimer;
         bool _refreshingAll;
         readonly Dictionary<string, ListBox> _taskLists;
         readonly Font _taskBodyFont;
@@ -1412,11 +1434,17 @@ namespace TriPressWin
             };
             Controls.Add(_tasksTabs);
             _refreshButton = new Button { Text = "刷新", Font = new Font("Microsoft YaHei UI", 8.25f) };
-            _refreshButton.SetBounds(ClientSize.Width - 56, 12, 46, 22);
+            _refreshButton.SetBounds(ClientSize.Width - 74, 12, 64, 22);
             _refreshButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _refreshButton.Click += delegate { RefreshTasksAndTags(); };
             Controls.Add(_refreshButton);
             _refreshButton.BringToFront();
+            _refreshFeedbackTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+            _refreshFeedbackTimer.Tick += delegate
+            {
+                _refreshFeedbackTimer.Stop();
+                if (!IsDisposed) _refreshButton.Text = "刷新";
+            };
 
             _input = new TextBox();
             _input.Multiline = true;
@@ -1587,6 +1615,8 @@ namespace TriPressWin
         {
             if (_refreshingAll) return;
             _refreshingAll = true;
+            _refreshFeedbackTimer.Stop();
+            _refreshButton.Text = "刷新";
             _refreshButton.Enabled = false;
             string error = "";
             try
@@ -1619,8 +1649,17 @@ namespace TriPressWin
                 _refreshingAll = false;
                 if (!IsDisposed) _refreshButton.Enabled = true;
             }
-            if (!IsDisposed && _notify != null)
-                _notify(error.Length > 0 ? error : "任务和标签已刷新");
+            if (IsDisposed) return;
+            if (error.Length == 0)
+            {
+                _refreshButton.Text = "刷新成功";
+                _refreshFeedbackTimer.Stop();
+                _refreshFeedbackTimer.Start();
+            }
+            else if (_notify != null)
+            {
+                _notify(error);
+            }
         }
 
         void RefreshTasks(string view)
@@ -1644,6 +1683,7 @@ namespace TriPressWin
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing && _refreshFeedbackTimer != null) _refreshFeedbackTimer.Dispose();
             if (disposing && _tasks != null) _tasks.Updated -= OnTasksUpdated;
             base.Dispose(disposing);
         }

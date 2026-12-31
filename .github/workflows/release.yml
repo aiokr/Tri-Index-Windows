@@ -1,0 +1,43 @@
+name: Release on tag
+
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Package
+        shell: powershell
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $pkgDir = "package"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Copy-Item -LiteralPath "bin\TriPressWin.exe" -Destination $pkgDir -Force
+          $zip = "TriPress-$tag-win.zip"
+          Compress-Archive -Path "$pkgDir\*" -DestinationPath $zip -Force
+          Write-Host "Created $zip"
+          Get-Item $zip | Format-List Name,Length
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          zip="TriPress-${tag}-win.zip"
+          gh release create "$tag" "$zip" "bin/TriPressWin.exe#TriPressWin.exe" \
+            --title "TriPress $tag" \
+            --generate-notes
